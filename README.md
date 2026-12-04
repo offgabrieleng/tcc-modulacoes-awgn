@@ -66,5 +66,5 @@ A execução leva poucos segundos. Como a semente é fixa, os resultados e as fi
 
 ## Versões
 
-- **v1.0:** versão do código que gerou as Figuras 5 e 6 do artigo.
-- **v1.1:** acrescenta a gravação de `resultados.csv`. A simulação, a semente e a sequência aleatória são as mesmas da v1.0, e as figuras geradas são idênticas.
+- **v1.0** (commit `27f7e62`): versão do código que gerou as Figuras 5 e 6 do artigo.
+- **v1.1** (commit `01d5331`): acrescenta a gravação de `resultados.csv`. A simulação, a semente e a sequência aleatória são as mesmas da v1.0, e as figuras geradas são idênticas.
