@@ -7,7 +7,9 @@ Autor: Fernando Gabriel Corrêa
 
 Gera:
   - Figura 5: BER em função de Eb/N0 (curvas teóricas e pontos simulados);
-  - Figura 6: constelações recebidas com Eb/N0 = 12 dB.
+  - Figura 6: constelações recebidas com Eb/N0 = 12 dB;
+  - resultados.csv: erros contados, BER simulada, intervalo de confiança
+    de 95% e BER teórica em cada ponto (base da Figura 5 e da Tabela 2).
 
 Parâmetros (Tabela 1 do artigo):
   - Modulações: BPSK, QPSK, 16-QAM, 64-QAM
@@ -22,9 +24,12 @@ Requisitos: Python 3, NumPy, SciPy e Matplotlib.
 Execução:   python simulacao_modulacoes.py
 """
 
+import csv
+
 import numpy as np
 import matplotlib.pyplot as plt
 from scipy.special import erfc
+from scipy.stats import chi2
 
 # ---------------------------------------------------------------------------
 # Parâmetros da simulação (Tabela 1)
@@ -150,22 +155,52 @@ def ber_teorica(k, ebn0_db):
 # Simulação de Monte Carlo
 # ---------------------------------------------------------------------------
 def simular_ber(k):
-    """Estima a BER para cada valor de Eb/N0: bits errados / bits enviados."""
+    """Estima a BER para cada valor de Eb/N0: bits errados / bits enviados.
+
+    Devolve a BER simulada, o número de erros contados em cada ponto e o
+    número de bits simulados por ponto.
+    """
     n_bits = (BITS_POR_PONTO // k) * k            # múltiplo de k
-    ber = []
+    ber, contagem = [], []
     for ebn0_db in EBN0_DB:
         bits = rng.integers(0, 2, n_bits, dtype=np.int8)
         r = canal_awgn(modular(bits, k), k, ebn0_db)
         erros = np.count_nonzero(demodular(r, k) != bits)
+        contagem.append(int(erros))
         ber.append(erros / n_bits)
-    return np.array(ber)
+    return np.array(ber), np.array(contagem), n_bits
+
+
+def intervalo_confianca(erros, n_bits, nivel=0.95):
+    """Intervalo de confiança da BER pela distribuição de Poisson (exato).
+
+    Quando nenhum erro é observado, o limite inferior é 0 e o superior
+    indica apenas até onde a BER pode ir com a confiança escolhida.
+    """
+    alfa = 1 - nivel
+    inferior = chi2.ppf(alfa / 2, 2 * erros) / 2 if erros > 0 else 0.0
+    superior = chi2.ppf(1 - alfa / 2, 2 * erros + 2) / 2
+    return inferior / n_bits, superior / n_bits
 
 
 def main():
-    resultados = {}
+    resultados, erros, n_bits = {}, {}, {}
     for nome, k in MODULACOES.items():
         print(f"Simulando {nome}...")
-        resultados[nome] = simular_ber(k)
+        resultados[nome], erros[nome], n_bits[nome] = simular_ber(k)
+
+    # ----- Tabela de resultados (resultados.csv) ----------------------------
+    with open("resultados.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["modulacao", "ebn0_db", "bits_simulados", "erros",
+                    "ber_simulada", "ic95_inferior", "ic95_superior",
+                    "ber_teorica"])
+        for nome, k in MODULACOES.items():
+            for i, ebn0_db in enumerate(EBN0_DB):
+                inf, sup = intervalo_confianca(erros[nome][i], n_bits[nome])
+                w.writerow([nome, int(ebn0_db), n_bits[nome], erros[nome][i],
+                            f"{resultados[nome][i]:.3e}", f"{inf:.3e}",
+                            f"{sup:.3e}", f"{float(ber_teorica(k, ebn0_db)):.3e}"])
 
     # ----- Figura 5: BER x Eb/N0 -------------------------------------------
     ebn0_fino = np.linspace(0, 20, 401)
@@ -208,7 +243,7 @@ def main():
     plt.close(fig)
 
     # ----- Resumo numérico (Tabela 2 e Seções 4.2 a 4.4) -------------------
-    print("\nEb/N0 necessário para BER = 1e-5 (curva teórica):")
+    print("\nEb/N0 necessário para BER = 1e-5 (Tabela 3, curva teórica):")
     for nome, k in MODULACOES.items():
         ber_t = ber_teorica(k, ebn0_fino)
         valor = np.interp(-5, np.log10(ber_t[::-1]), ebn0_fino[::-1])
@@ -219,7 +254,7 @@ def main():
     for nome in MODULACOES:
         print(f"  {nome:7s}: {resultados[nome][i12]:.2e}")
 
-    print("\nFiguras salvas: figura5_ber.png e figura6_constelacoes.png")
+    print("\nArquivos salvos: figura5_ber.png, figura6_constelacoes.png e resultados.csv")
 
 
 if __name__ == "__main__":
